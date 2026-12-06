@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WICK — Keeper of the Last Light</title>
+<style>
+  :root{
+    --ink:#e8e3d3; --brass:#c9a227; --panel:#141b2e; --panel2:#0d1220;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    background:#05070d radial-gradient(1200px 700px at 50% 30%, #0c1224 0%, #05070d 70%);
+    font-family: Georgia, 'Times New Roman', serif;
+    color:var(--ink);
+    display:flex; align-items:center; justify-content:center;
+    min-height:100vh; padding:14px;
+    -webkit-user-select:none; user-select:none;
+  }
+  #game{width:980px; max-width:98vw;}
+  #topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:6px 4px 10px 4px;
+  }
+  #topbar .title{font-size:19px; letter-spacing:3px; color:var(--brass);}
+  #topbar .title small{display:block; font-size:11px; letter-spacing:1.5px; color:#8d94a8; font-style:italic;}
+  #topbar .btns button{
+    background:var(--panel); color:var(--ink); border:1px solid #33405e;
+    border-radius:6px; padding:6px 12px; font-family:inherit; font-size:13px; cursor:pointer;
+  }
+  #topbar .btns button:hover{border-color:var(--brass); color:var(--brass);}
+  #stage{
+    position:relative; width:100%; aspect-ratio:16/9;
+    border:2px solid #2a3552; border-radius:10px; overflow:hidden;
+    box-shadow:0 18px 50px rgba(0,0,0,.65), inset 0 0 0 1px rgba(255,255,255,.04);
+    background:#0a0f1f;
+  }
+  .scene{position:absolute; inset:0; display:none;}
+  .scene.active{display:block;}
+  .scene svg{width:100%; height:100%; display:block;}
+  /* ---- hotspots ---- */
+  .hotspot{
+    position:absolute; border:2px solid transparent; border-radius:8px;
+    background:transparent; cursor:pointer; padding:0; z-index:5;
+    transition:border-color .15s, background .15s;
+  }
+  .hotspot:hover, .hotspot:focus-visible{
+    border-color:rgba(255,214,110,.85);
+    background:rgba(255,214,110,.10);
+    outline:none;
+  }
+  .hotspot .tag{
+    position:absolute; left:50%; top:-9px; transform:translate(-50%,-100%);
+    background:rgba(8,10,18,.92); color:#ffd66e; border:1px solid #6b5a26;
+    font-size:12.5px; padding:2px 9px; border-radius:20px; white-space:nowrap;
+    opacity:0; pointer-events:none; transition:opacity .15s; letter-spacing:.4px;
+  }
+  .hotspot:hover .tag, .hotspot:focus-visible .tag{opacity:1;}
+  body.show-tags .hotspot{border-color:rgba(255,214,110,.45); background:rgba(255,214,110,.06);}
+  body.show-tags .hotspot .tag{opacity:1;}
+  .hotspot.taken{display:none;}
+  /* ---- Wick the character ---- */
+  #wick{
+    position:absolute; width:64px; height:96px; z-index:6; pointer-events:none;
+    transition:left .75s ease-in-out, top .75s ease-in-out, transform .2s;
+    filter:drop-shadow(0 6px 6px rgba(0,0,0,.5));
+  }
+  #wick.walking svg{animation:walkbob .17s ease-in-out infinite alternate;}
+  @keyframes walkbob{from{transform:translateY(0) rotate(-1.2deg)}to{transform:translateY(-3.5px) rotate(1.2deg)}}
+  /* ---- dialogue ---- */
+  #dialogue{
+    margin-top:10px; min-height:74px; cursor:pointer;
+    background:linear-gradient(180deg, var(--panel), var(--panel2));
+    border:1px solid #33405e; border-left:4px solid var(--brass);
+    border-radius:8px; padding:12px 16px; position:relative;
+  }
+  #dialogue .who{color:var(--brass); font-size:12.5px; letter-spacing:2px; text-transform:uppercase; margin-bottom:4px;}
+  #dialogue .line{font-size:17.5px; line-height:1.45; font-style:italic;}
+  #dialogue .line.pop{animation:dlgpop .22s ease-out;}
+  @keyframes dlgpop{from{opacity:.2; transform:translateY(3px)}to{opacity:1; transform:none}}
+  #dialogue .more{
+    position:absolute; right:12px; bottom:8px; font-size:11px; color:#8d94a8;
+    animation:bob 1.2s ease-in-out infinite;
+  }
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
+  #dialogue.thinking .line{color:#aeb6c9; font-style:normal;}
+  /* ---- inventory ---- */
+  #invbar{
+    margin-top:10px; display:flex; align-items:center; gap:10px;
+    background:linear-gradient(180deg, #10182c, #0a0f1e);
+    border:1px solid #33405e; border-radius:8px; padding:8px 12px; min-height:66px;
+  }
+  #invbar .invlabel{font-size:11.5px; letter-spacing:2px; color:#8d94a8; text-transform:uppercase; writing-mode:initial; flex:0 0 auto;}
+  #slots{display:flex; gap:8px; flex-wrap:wrap;}
+  .slot{
+    width:52px; height:52px; border:1px dashed #3a4767; border-radius:8px;
+    display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.02);
+  }
+  .item{
+    width:52px; height:52px; border:1px solid #54648c; border-radius:8px; cursor:pointer;
+    background:radial-gradient(circle at 50% 35%, #232f4d, #131b31);
+    display:flex; align-items:center; justify-content:center; padding:5px;
+    transition:transform .12s, border-color .12s, box-shadow .12s;
+  }
+  .item:hover{transform:translateY(-2px); border-color:#ffd66e;}
+  .item.selected{border-color:#ffd66e; box-shadow:0 0 0 2px rgba(255,214,110,.45), 0 0 14px rgba(255,214,110,.25);}
+  .item svg{width:100%; height:100%;}
+  #hint{margin-left:auto; font-size:12.5px; color:#8d94a8; font-style:italic; max-width:300px; text-align:right;}
+  /* ---- overlays ---- */
+  .overlay{
+    position:absolute; inset:0; z-index:20; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; padding:40px;
+    background:radial-gradient(ellipse at 50% 40%, rgba(16,22,42,.88), rgba(4,6,12,.97));
+  }
+  .overlay h1{font-size:40px; letter-spacing:5px; color:var(--brass); margin-bottom:6px; font-weight:normal;}
+  .overlay h2{font-size:15px; letter-spacing:2px; color:#8d94a8; font-weight:normal; font-style:italic; margin-bottom:22px;}
+  .overlay p{max-width:560px; font-size:16.5px; line-height:1.6; margin-bottom:14px;}
+  .overlay .bigbtn{
+    margin-top:14px; background:var(--brass); color:#191104; border:none; cursor:pointer;
+    font-family:inherit; font-size:16.5px; letter-spacing:1px; padding:12px 30px; border-radius:8px;
+  }
+  .overlay .bigbtn:hover{background:#e3bc3a;}
+  .overlay .stats{font-size:14px; color:#aeb6c9; line-height:1.7;}
+  .overlay .stats b{color:var(--brass);}
+  .hidden{display:none !important;}
+  #beamfx{position:absolute; inset:0; z-index:4; pointer-events:none; opacity:0; transition:opacity 1.2s;}
+  #beamfx.on{opacity:1;}
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="topbar">
+    <div class="title">WICK<small>keeper of the last light</small></div>
+    <div class="btns">
+      <button id="btn-tags" title="Show or hide the names of things you can use (H)">Labels</button>
+      <button id="btn-sound" title="Turn sound on or off">Sound: on</button>
+      <button id="btn-restart" title="Start the night over">Restart</button>
+    </div>
+  </div>
+
+  <div id="stage">
+    <!-- scenes are injected here -->
+    <div id="beamfx"></div>
+    <div id="wick" aria-hidden="true"></div>
+
+    <div id="intro" class="overlay">
+      <h1>WICK</h1>
+      <h2>keeper of the last light</h2>
+      <p>Ten o'clock on the worst night of the year. The great lamp of Gloam Bay has gone out,
+         the fog is thick enough to lean on, and the mail ship <i>Meridian</i> is steering straight
+         for the teeth of the reef — because the light she steers by is yours.</p>
+      <p>You are Wick: three feet of brass, one candle of a brain, and the only keeper on duty.
+         Light the lamp. Or find another way to be loud.</p>
+      <button class="bigbtn" id="btn-begin">Begin the night</button>
+      <p style="font-size:13px; color:#8d94a8; margin-top:16px;">Click things to look at them. Click a thing in your
+         pockets, then a thing in the world, to use one on the other. Keyboard: Tab to a hotspot, Enter to use it, H for labels.</p>
+    </div>
+
+    <div id="ending" class="overlay hidden">
+      <h1 id="end-title">THE LIGHT HOLDS</h1>
+      <h2 id="end-sub"></h2>
+      <p id="end-text"></p>
+      <p class="stats" id="end-stats"></p>
+      <button class="bigbtn" id="btn-again">Play the night again</button>
+    </div>
+  </div>
+
+  <div id="dialogue" title="Click to continue">
+    <div class="who" id="dlg-who">Wick</div>
+    <div class="line" id="dlg-line">…</div>
+    <div class="more" id="dlg-more">click ▾</div>
+  </div>
+
+  <div id="invbar">
+    <div class="invlabel">Pockets</div>
+    <div id="slots"></div>
+    <div id="hint">The lamp is dark. The ship is coming. No pressure.</div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   WICK — Keeper of the Last Light
+   A point-and-click adventure in one file. No network, no libraries.
+   ===================================================================== */
+
+/* ---------- tiny WebAudio sounds (generated, no files) ---------- */
+let audioCtx = null, soundOn = true;
+function ac(){
+  if(!soundOn) return null;
+  try{
+    if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }catch(e){ return null; }
+}
+function tone(freq, dur, type, vol, when, slideTo){
+  const c = ac(); if(!c) return;
+  const t = c.currentTime + (when||0);
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type||"sine"; o.frequency.setValueAtTime(freq, t);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t+dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol||0.12, t+0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+  o.connect(g); g.connect(c.destination);
+  o.start(t); o.stop(t+dur+0.05);
+}
+const sfx = {
+  click : ()=> tone(620, .06, "triangle", .05),
+  walk  : ()=> { tone(180,.05,"square",.02); tone(150,.05,"square",.02,.09); },
+  pickup: ()=> { tone(660,.09,"triangle",.1); tone(880,.14,"triangle",.1,.08); },
+  good  : ()=> { tone(523,.12,"triangle",.1); tone(659,.12,"triangle",.1,.1); tone(784,.22,"triangle",.11,.2); },
+  bad   : ()=> tone(196,.22,"sawtooth",.05, 0, 130),
+  strike: ()=> { tone(1400,.05,"square",.06); tone(300,.3,"sine",.1,.04,90); },
+  pour  : ()=> tone(300,.35,"sine",.07,0,520),
+  bell  : ()=> { tone(196,1.6,"sine",.22); tone(294,1.1,"sine",.1); tone(98,1.8,"sine",.12); },
+  purr  : ()=> { tone(90,.4,"sawtooth",.045); tone(90,.4,"sawtooth",.04,.3); }
+};
+
+/* ---------- ambient storm: generated wind + far-off thunder ---------- */
+let ambGain = null;
+function startAmbience(){
+  const c = ac(); if(!c || ambGain) return;
+  try{
+    const len = 2 * c.sampleRate;
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for(let i=0;i<len;i++){ const w = Math.random()*2-1; last = (last + 0.02*w)/1.02; d[i] = last*3.0; }
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    const filt = c.createBiquadFilter(); filt.type = "lowpass"; filt.frequency.value = 400;
+    const g = c.createGain(); g.gain.value = soundOn ? 0.045 : 0;
+    const lfo = c.createOscillator(); lfo.frequency.value = 0.07;
+    const lfoG = c.createGain(); lfoG.gain.value = 0.022;
+    lfo.connect(lfoG); lfoG.connect(g.gain);
+    src.connect(filt); filt.connect(g); g.connect(c.destination);
+    src.start(); lfo.start();
+    ambGain = g;
+  }catch(e){ /* ambience is a garnish, never a blocker */ }
+}
+function thunder(){
+  const c = ac(); if(!c) return;
+  try{
+    const len = Math.floor(1.8 * c.sampleRate);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for(let i=0;i<len;i++){ const w = Math.random()*2-1; last = (last + 0.03*w)/1.03; d[i] = last*4*(1 - i/len); }
+    const src = c.createBufferSource(); src.buffer = buf;
+    const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 130;
+    const g = c.createGain(); g.gain.value = 0.16;
+    src.connect(f); f.connect(g); g.connect(c.destination);
+    src.start();
+  }catch(e){}
+}
+function scheduleThunder(){
+  setTimeout(()=>{ thunder(); scheduleThunder(); }, 17000 + Math.random()*24000);
+}
+
+/* ---------- items ---------- */
+const ITEMS = {
+  fish:   { name:"Dried fish",        icon:'<svg viewBox="0 0 48 48"><path d="M6 24 Q18 10 32 14 L42 8 L40 24 L42 40 L32 34 Q18 38 6 24Z" fill="#b07a3f" stroke="#7d5225" stroke-width="2"/><circle cx="15" cy="21" r="2.2" fill="#2b1a08"/><path d="M24 16 Q26 24 24 32" stroke="#7d5225" fill="none" stroke-width="1.6"/></svg>',
+            desc:"A dried fish, hard as a ship's biscuit and twice as fragrant. Somebody in this lighthouse loves these." },
+  key:    { name:"Brass key",         icon:'<svg viewBox="0 0 48 48"><circle cx="15" cy="24" r="8" fill="none" stroke="#d9ab3c" stroke-width="4"/><path d="M22 24 H42 M36 24 V32 M42 24 V30" stroke="#d9ab3c" stroke-width="4" fill="none"/></svg>',
+            desc:"A brass key, still warm from being sat on by a cat. Desk-drawer sized." },
+  matches:{ name:"Box of matches",    icon:'<svg viewBox="0 0 48 48"><rect x="6" y="16" width="36" height="18" rx="2" fill="#a33b2e" stroke="#6e2318" stroke-width="2"/><rect x="6" y="22" width="36" height="5" fill="#e8cf8f"/><path d="M30 14 L38 6 M33 16 L41 8" stroke="#d9b380" stroke-width="2.4"/><circle cx="39" cy="6" r="3" fill="#d94f30"/></svg>',
+            desc:"'Gloam Bay Chandlery — Strike Anywhere, Regret Nowhere.' Nearly full." },
+  oil:    { name:"Oil can",           icon:'<svg viewBox="0 0 48 48"><path d="M14 20 H34 L32 42 H16 Z" fill="#5b7290" stroke="#33465e" stroke-width="2"/><path d="M24 20 L38 6" stroke="#33465e" stroke-width="3.4"/><circle cx="39" cy="5" r="2.6" fill="#33465e"/><rect x="19" y="10" width="10" height="6" fill="#33465e"/></svg>',
+            desc:"Lamp oil, the good clear kind. Enough for a burner and a rusted gear, if Wick is careful." },
+  cloth:  { name:"Lens cloth",        icon:'<svg viewBox="0 0 48 48"><path d="M8 14 Q20 8 26 16 Q34 10 40 16 L38 36 Q26 30 20 36 Q12 30 8 34 Z" fill="#cfe0ea" stroke="#7d97a8" stroke-width="2"/><path d="M13 20 Q22 16 30 21" stroke="#9db8c6" fill="none" stroke-width="1.6"/></svg>',
+            desc:"A soft cloth, 'FOR THE LENS ONLY' embroidered in the keeper's best stitching. The keeper was Wick. The stitching is awful." },
+  crank:  { name:"Crank handle",      icon:'<svg viewBox="0 0 48 48"><path d="M10 38 V16 H30" fill="none" stroke="#8a8f9c" stroke-width="5"/><circle cx="10" cy="40" r="4.5" fill="#8a8f9c"/><rect x="28" y="10" width="13" height="9" rx="4" fill="#a33b2e" stroke="#6e2318" stroke-width="1.6"/></svg>',
+            desc:"The crank handle for the lens-turning gear. Without it, the great lens sits still and sulks." }
+};
+
+/* ---------- game state ---------- */
+const FRESH = () => ({
+  scene:"lamp",
+  inv:[], selected:null,
+  flags:{
+    fishTaken:false, catFed:false, keyTaken:false, drawerOpen:false, matchesTaken:false,
+    oilTaken:false, clothTaken:false, crankTaken:false,
+    burnerOiled:false, gearOiled:false, lensClean:false, lampLit:false, crankFitted:false,
+    bellRung:0, gullTalks:0, lookedThroughScope:false
+  },
+  startedAt:Date.now(), clicks:0, ended:null
+});
+let S = FRESH();
+
+/* ---------- dialogue engine ---------- */
+const dlgEl = document.getElementById("dialogue");
+const whoEl = document.getElementById("dlg-who");
+const lineEl = document.getElementById("dlg-line");
+const moreEl = document.getElementById("dlg-more");
+let queue = [], busy = false;
+
+function say(who, text){ queue.push({who, text}); }
+function narrate(text){ say("Wick", text); }
+function showNext(){
+  const cur = queue.shift();
+  if(!cur){ moreEl.style.visibility="hidden"; return; }
+  whoEl.textContent = cur.who;
+  lineEl.textContent = cur.text;
+  lineEl.classList.remove("pop"); void lineEl.offsetWidth; lineEl.classList.add("pop");
+  dlgEl.classList.toggle("thinking", cur.who==="Wick");
+  moreEl.style.visibility = queue.length ? "visible" : "hidden";
+}
+function flushDialogue(){ showNext(); }
+dlgEl.addEventListener("click", ()=>{ if(queue.length) showNext(); });
+
+/* ---------- Wick the character ---------- */
+const wickEl = document.getElementById("wick");
+wickEl.innerHTML = `
+<svg viewBox="0 0 64 96">
+  <ellipse cx="32" cy="26" rx="15" ry="17" fill="#f4e3b2" opacity="0.35">
+    <animate attributeName="opacity" values="0.30;0.44;0.33;0.46;0.31" dur="1.7s" repeatCount="indefinite"/>
+    <animate attributeName="rx" values="15;16.6;15.3;16.9;15" dur="1.7s" repeatCount="indefinite"/>
+    <animate attributeName="ry" values="17;18.4;17.2;18.6;17" dur="1.7s" repeatCount="indefinite"/>
+  </ellipse>
+  <path d="M32 8 C36 14 38 17 38 21 a6 6 0 1 1 -12 0 C26 17 28 14 32 8Z" fill="#ffb347">
+    <animate attributeName="opacity" values="1;.8;1;.88;1" dur="0.9s" repeatCount="indefinite"/>
+  </path>
+  <path d="M32 13 C34 16 35 18 35 20.5 a3 3 0 1 1 -6 0 C29 18 30 16 32 13Z" fill="#ffdf8a"/>
+  <rect x="19" y="6" width="26" height="34" rx="9" fill="none" stroke="#c9a227" stroke-width="3"/>
+  <rect x="24" y="42" width="16" height="5" fill="#8a6d1c"/>
+  <path d="M18 50 Q32 44 46 50 L48 76 Q32 82 16 76 Z" fill="#b08a2e" stroke="#7d5f16" stroke-width="2"/>
+  <circle cx="32" cy="62" r="5.5" fill="#3a2c07" stroke="#e8cf8f" stroke-width="1.6"/>
+  <path d="M17 54 L7 66 M47 54 L57 66" stroke="#8a6d1c" stroke-width="5" stroke-linecap="round"/>
+  <path d="M24 80 L22 92 M40 80 L42 92" stroke="#8a6d1c" stroke-width="5" stroke-linecap="round"/>
+</svg>`;
+let wickPos = {x:470, y:330};
+let walkGen = 0; // bumped on reset so a walk started before the reset can never fire its old hotspot effect into the new night
+function placeWick(x, y, instant){
+  const stage = document.getElementById("stage");
+  const r = stage.getBoundingClientRect();
+  const px = x/960*r.width - 32, py = y/540*r.height - 92;
+  if(instant) wickEl.style.transition = "none"; else wickEl.style.transition = "";
+  wickEl.style.left = px+"px"; wickEl.style.top = py+"px";
+  wickEl.style.transform = (x < wickPos.x) ? "scaleX(-1)" : "scaleX(1)";
+  wickPos = {x, y};
+}
+function walkTo(x, y, done){
+  sfx.walk();
+  const gen = walkGen;
+  // distance from where Wick stands now (placeWick overwrites wickPos, so measure first)
+  const dist = Math.hypot(x - wickPos.x, y - wickPos.y);
+  const dur = Math.min(900, Math.max(320, 320 + dist * 0.9));
+  wickEl.classList.add("walking");
+  placeWick(x, y, false);
+  setTimeout(()=>{
+    if(gen !== walkGen) return; // the night was restarted mid-walk: drop the stale arrival
+    wickEl.classList.remove("walking"); done();
+  }, dur);
+}
+window.addEventListener("resize", ()=> placeWick(wickPos.x, wickPos.y, true));
+
+/* ---------- inventory UI ---------- */
+const slotsEl = document.getElementById("slots");
+const hintEl = document.getElementById("hint");
+function renderInv(){
+  slotsEl.innerHTML = "";
+  const n = Math.max(6, S.inv.length);
+  for(let i=0;i<n;i++){
+    if(i < S.inv.length){
+      const id = S.inv[i], it = ITEMS[id];
+      const b = document.createElement("button");
+      b.className = "item" + (S.selected===id ? " selected" : "");
+      b.title = it.name; b.dataset.item = id;
+      b.innerHTML = it.icon;
+      b.setAttribute("aria-label", it.name);
+      b.addEventListener("click", ()=> clickItem(id));
+      slotsEl.appendChild(b);
+    } else {
+      const d = document.createElement("div");
+      d.className = "slot";
+      slotsEl.appendChild(d);
+    }
+  }
+}
+function clickItem(id){
+  if(busy) return;
+  sfx.click();
+  if(S.selected === id){
+    narrate(ITEMS[id].desc); flushDialogue();
+    S.selected = null;
+  } else {
+    S.selected = id;
+    hintEl.textContent = "Using: " + ITEMS[id].name + " — click something in the world. (Click the item again to just look at it.)";
+  }
+  renderInv();
+}
+function give(id, silent){
+  if(!S.inv.includes(id)){ S.inv.push(id); }
+  if(!silent) sfx.pickup();
+  renderInv();
+}
+function take(id){
+  S.inv = S.inv.filter(x=>x!==id);
+  if(S.selected===id) S.selected = null;
+  renderInv();
+}
+
+/* ---------- scene engine ---------- */
+const stageEl = document.getElementById("stage");
+const api = {
+  say, narrate, give, take,
+  flag:(k)=> S.flags[k],
+  set:(k,v)=>{ S.flags[k]=v; },
+  go:(scene)=> goTo(scene),
+  end:(kind)=> endGame(kind),
+  refresh:()=> renderScene(true)
+};
+
+function goTo(scene){
+  S.scene = scene;
+  S.selected = null; renderInv();
+  hintEl.textContent = progressHint();
+  renderScene(false);
+  const entry = ENTRY[scene];
+  if(entry) placeWick(entry[0], entry[1], true);
+}
+const ENTRY = { lamp:[470,430], quarters:[480,430], store:[480,430], shore:[480,430] };
+
+function renderScene(keepWick){
+  stageEl.querySelectorAll(".scene").forEach(el=>el.remove());
+  const def = SCENES[S.scene];
+  const wrap = document.createElement("div");
+  wrap.className = "scene active";
+  wrap.innerHTML = def.svg;
+  stageEl.insertBefore(wrap, document.getElementById("beamfx"));
+  // flag-driven show/hide inside the artwork
+  wrap.querySelectorAll("[data-show]").forEach(el=>{
+    el.style.display = S.flags[el.getAttribute("data-show")] ? "" : "none";
+  });
+  wrap.querySelectorAll("[data-hide]").forEach(el=>{
+    el.style.display = S.flags[el.getAttribute("data-hide")] ? "none" : "";
+  });
+  // hotspots
+  def.hotspots.forEach(h=>{
+    if(h.when && !h.when(S)) return;
+    const b = document.createElement("button");
+    b.className = "hotspot";
+    b.style.left = (h.x/960*100)+"%";
+    b.style.top = (h.y/540*100)+"%";
+    b.style.width = (h.w/960*100)+"%";
+    b.style.height = (h.h/540*100)+"%";
+    // smaller hotspots sit above larger flavour areas, so pickups are never covered;
+    // the whole scale stays under the overlays (z 20) so tags never bleed through them
+    b.style.zIndex = String(8 + Math.round(Math.max(0, 60 - Math.round(h.w*h.h/900)) / 6));
+    b.setAttribute("aria-label", h.tag);
+    b.innerHTML = '<span class="tag">'+h.tag+'</span>';
+    b.addEventListener("click", ()=> clickHotspot(h));
+    wrap.appendChild(b);
+  });
+  if(keepWick) placeWick(wickPos.x, wickPos.y, true);
+}
+
+function clickHotspot(h){
+  if(busy || S.ended) return;
+  if(!document.getElementById("intro").classList.contains("hidden")) return;
+  S.clicks++;
+  busy = true;
+  const stand = h.stand || [h.x + h.w/2, Math.min(520, h.y + h.h + 60)];
+  walkTo(stand[0], stand[1], ()=>{
+    busy = false;
+    if(S.selected && !h.nav){
+      const item = S.selected;
+      if(h.useWith) h.useWith(item, api); else defaultUse(item, h);
+      S.selected = null; renderInv();
+      hintEl.textContent = progressHint();
+    } else if(h.onClick){
+      if(S.selected){ S.selected = null; renderInv(); }
+      h.onClick(api);
+    }
+    renderScene(true);
+    flushDialogue();
+  });
+}
+function progressHint(){
+  const f = S.flags;
+  if(f.lampLit && f.lensClean) return "The light is ready behind clean glass. Turn the gear, and sweep the bay.";
+  if(f.lampLit) return "The lamp burns — but the lens is still wearing forty years of soot.";
+  if(f.burnerOiled && f.gearOiled && f.crankFitted) return "Oil in, crank on. All the lamp wants now is a spark.";
+  if(f.burnerOiled) return "The burner is full. The gear drinks oil too — and it is missing its crank.";
+  if(f.catFed && !f.matchesTaken) return "The cat has changed thrones. Whatever she was sitting on is yours now.";
+  if(S.inv.includes("fish") && !f.catFed) return "Something orange in the quarters has strong opinions about fish.";
+  return "The lamp is dark. The ship is coming. No pressure.";
+}
+function defaultUse(item, h){
+  sfx.bad();
+  narrate("Wick tries the " + ITEMS[item].name.toLowerCase() + " on the " + h.tag.toLowerCase() + ". Nothing doing — and frankly, an odd idea.");
+}
+
+/* =====================================================================
+   SCENE 1 — THE LAMP ROOM
+   ===================================================================== */
+const LAMP_SVG = `
+<svg viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wallL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232c47"/><stop offset="1" stop-color="#121828"/>
+    </linearGradient>
+    <linearGradient id="seaL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#31435f"/><stop offset="1" stop-color="#131e33"/>
+    </linearGradient>
+    <radialGradient id="lensGlow" cx="0.5" cy="0.5" r="0.55">
+      <stop offset="0" stop-color="#ffe9a8"/><stop offset="0.6" stop-color="#f7c948"/><stop offset="1" stop-color="#b57f16"/>
+    </radialGradient>
+    <radialGradient id="fogL" cx="0.5" cy="0.5" r="0.7">
+      <stop offset="0" stop-color="#aebdd2" stop-opacity="0.55"/><stop offset="1" stop-color="#aebdd2" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moonL" cx="0.42" cy="0.4" r="0.78">
+      <stop offset="0" stop-color="#f5f3e7"/><stop offset="0.72" stop-color="#dbd9c9"/><stop offset="1" stop-color="#b3b1a1"/>
+    </radialGradient>
+    <filter id="softL" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="softL2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.8"/></filter>
+  </defs>
+  <rect width="960" height="540" fill="url(#wallL)"/>
+  <!-- great arched window -->
+  <path d="M250 470 L250 190 Q250 60 480 60 Q710 60 710 190 L710 470 Z" fill="url(#seaL)" stroke="#39466a" stroke-width="10"/>
+  <circle cx="610" cy="120" r="40" fill="#e8e6da" opacity="0.10"/>
+  <circle cx="610" cy="120" r="26" fill="url(#moonL)" opacity="0.92"/>
+  <circle cx="600" cy="112" r="4.5" fill="#c4c2b2" opacity="0.5"/><circle cx="620" cy="130" r="3.2" fill="#c4c2b2" opacity="0.45"/>
+  <rect x="250" y="330" width="460" height="140" fill="#0e1626" opacity="0.55"/>
+  <!-- the ship, far off -->
+  <g opacity="0.9">
+    <path d="M330 330 L392 330 L380 344 L342 344 Z" fill="#060a14"/>
+    <rect x="358" y="300" width="5" height="30" fill="#060a14"/>
+    <path d="M363 300 L386 322 L363 322 Z" fill="#1b2740"/>
+    <circle cx="352" cy="318" r="2.6" fill="#ffd66e"/>
+  </g>
+  <g filter="url(#softL)">
+    <ellipse cx="395" cy="252" rx="275" ry="128" fill="#aebdd2" opacity="0.20"/>
+    <ellipse cx="585" cy="212" rx="245" ry="102" fill="#aebdd2" opacity="0.16"/>
+    <ellipse cx="480" cy="305" rx="315" ry="88" fill="#93a7c2" opacity="0.13"/>
+  </g>
+  <path d="M250 470 L710 470" stroke="#060a14" stroke-width="4" opacity="0.5"/>
+  <!-- floor -->
+  <path d="M0 470 L960 470 L960 540 L0 540 Z" fill="#1a1410"/>
+  <path d="M0 470 H960" stroke="#000" stroke-width="3"/>
+  <path d="M120 540 L300 470 M380 540 L480 470 M640 540 L560 470 M860 540 L700 470" stroke="#000" stroke-width="2" opacity="0.4"/>
+  <!-- pedestal -->
+  <path d="M395 470 L415 330 H545 L565 470 Z" fill="#2c3550" stroke="#171e33" stroke-width="3"/>
+  <rect x="405" y="452" width="150" height="18" fill="#1c2438"/>
+  <!-- the great lamp -->
+  <g>
+    <rect x="440" y="300" width="80" height="34" rx="4" fill="#4a3a10" stroke="#2c2208" stroke-width="2"/>
+    <g data-show="lampLit"><rect x="452" y="306" width="56" height="22" rx="3" fill="#ffb347"/></g>
+    <path d="M418 300 L432 150 H528 L542 300 Z" fill="#9fc4d8" opacity="0.30" stroke="#d7ecf5" stroke-width="2.5"/>
+    <path d="M480 150 V300 M448 150 L462 300 M512 150 L498 300" stroke="#d7ecf5" stroke-width="1.6" opacity="0.6"/>
+    <g data-show="lampLit"><path d="M418 300 L432 150 H528 L542 300 Z" fill="url(#lensGlow)" opacity="0.88"/></g>
+    <g data-show="lampLit"><ellipse cx="480" cy="222" rx="128" ry="112" fill="#f7c948" opacity="0.15" filter="url(#softL)"/></g>
+    <g data-hide="lensClean" filter="url(#softL2)"><path d="M430 280 Q470 210 440 160 M500 290 Q480 220 520 170 M455 295 Q500 260 445 200" stroke="#3d3a33" stroke-width="7" fill="none" opacity="0.5" stroke-linecap="round"/></g>
+    <rect x="428" y="128" width="104" height="22" rx="6" fill="#4a3a10" stroke="#2c2208" stroke-width="2"/>
+    <path d="M448 128 L480 104 L512 128 Z" fill="#37415e"/>
+  </g>
+  <!-- turning gear, right of pedestal -->
+  <g>
+    <circle cx="618" cy="392" r="30" fill="#5c5340" stroke="#33291a" stroke-width="4"/>
+    <circle cx="618" cy="392" r="10" fill="#2c2416"/>
+    <path d="M618 358 V370 M618 414 V426 M584 392 H596 M640 392 H652 M594 368 L602 376 M634 408 L642 416 M642 368 L634 376 M602 408 L594 416" stroke="#33291a" stroke-width="6"/>
+    <g data-show="crankFitted">
+      <path d="M618 392 L662 392 L662 366" fill="none" stroke="#8a8f9c" stroke-width="7"/>
+      <rect x="654" y="356" width="17" height="12" rx="5" fill="#a33b2e"/>
+    </g>
+  </g>
+  <!-- Captain Biscuit, on the sill -->
+  <g>
+    <path d="M312 334 L336 344 L312 350 Z" fill="#aeb9c6"/>
+    <ellipse cx="300" cy="328" rx="19" ry="22" fill="#eef1f5"/>
+    <path d="M291 313 Q313 319 311 340 Q299 346 290 335 Q285 322 291 313 Z" fill="#bfcbd9"/>
+    <path d="M294 320 Q306 326 305 338" stroke="#93a5b8" stroke-width="1.8" fill="none"/>
+    <circle cx="291" cy="305" r="11.5" fill="#f7f9fb"/>
+    <path d="M296 295 Q306 284 313 291 Q305 293 300 301 Z" fill="#31435f"/>
+    <path d="M280 306 L263 312 L280 317 Z" fill="#e8a33d"/>
+    <circle cx="288" cy="303" r="2" fill="#10131a"/><circle cx="288.7" cy="302.3" r="0.7" fill="#fff"/>
+    <path d="M292 349 L290 358 M304 349 L306 358" stroke="#e8a33d" stroke-width="2.4"/>
+  </g>
+  <!-- telescope -->
+  <g>
+    <path d="M742 300 L806 282 L810 294 L748 314 Z" fill="#8a6d1c" stroke="#5e4a10" stroke-width="2"/>
+    <path d="M762 312 L744 372 M788 306 L796 372 M770 340 H786" stroke="#3a2c07" stroke-width="5"/>
+  </g>
+  <!-- stairs hatch -->
+  <g>
+    <rect x="52" y="448" width="130" height="24" rx="4" fill="#241a10" stroke="#000" stroke-width="2"/>
+    <path d="M62 448 V430 M172 448 V430" stroke="#4a3a20" stroke-width="5"/>
+    <path d="M52 430 H182" stroke="#4a3a20" stroke-width="5"/>
+  </g>
+</svg>`;
+
+const SCENES = {};
+SCENES.lamp = {
+  svg: LAMP_SVG,
+  hotspots: [
+    { id:"lens", tag:"The great lens", x:412, y:140, w:136, h:168, stand:[480,392],
+      onClick(a){
+        if(a.flag("lampLit") && a.flag("lensClean")) narrate("The lens blazes, clean as a whistle. All it needs now is a turn of the gear to sweep the bay.");
+        else if(a.flag("lampLit")) narrate("The lamp burns, but the light smears against the filthy lens like butter on a window. The ship will never see that.");
+        else if(a.flag("lensClean")) narrate("The lens is spotless — a great glass eye, staring at the fog, seeing nothing. It needs light behind it.");
+        else narrate("The great lens, dark and filmed with soot. Generations of lamp smoke have painted it grey. It wants a clean before it will throw any light worth steering by.");
+      },
+      useWith(item, a){
+        if(item==="cloth"){
+          if(a.flag("lensClean")){ narrate("Already clean. Wick can see a tiny brass face in it, looking pleased."); }
+          else { a.set("lensClean", true); sfx.good(); narrate("Wick climbs, cloth in claw, and polishes in great slow circles. Soot comes off in clouds. Underneath: glass like still water."); a.say("Wick","There you are, beautiful."); }
+        }
+        else if(item==="oil"){ sfx.bad(); narrate("Oil on the lens? That is how you make a dirtier lens, faster."); }
+        else if(item==="matches"){ sfx.bad(); narrate("Wick holds a match to the glass. The glass is unimpressed."); }
+        else defaultUse(item, this);
+      }
+    },
+    { id:"burner", tag:"Lamp burner", x:436, y:296, w:88, h:44, stand:[430,392],
+      onClick(a){
+        if(a.flag("lampLit")) narrate("The burner roars softly, fat and happy. The heart of the lighthouse, beating again.");
+        else if(a.flag("burnerOiled")) narrate("The burner is full of good clear oil, wick trimmed, waiting on one small spark.");
+        else narrate("The burner is dry as a sermon. Wick shakes it: not a drop. A lamp with no oil is just furniture with ambition.");
+      },
+      useWith(item, a){
+        if(item==="oil"){
+          if(a.flag("burnerOiled")){ narrate("The burner is full already. Wick saves the rest — the gear drinks oil too."); }
+          else { a.set("burnerOiled", true); sfx.pour(); narrate("Wick pours slowly, the way the old keeper taught him: 'Oil first, fire second, panic never.' The burner fills and gleams."); }
+        }
+        else if(item==="matches"){
+          if(a.flag("lampLit")){ narrate("It is already lit. Wick is not going to improve on lit."); }
+          else if(!a.flag("burnerOiled")){ sfx.strike(); sfx.bad(); narrate("A match flares, dances, and dies in the dry burner. Somewhere, a moth laughs."); }
+          else { a.set("lampLit", true); sfx.strike(); sfx.good();
+                 narrate("The match kisses the wick — and the lamp takes a deep breath and BLOOMS. Light pours into the lens.");
+                 if(!a.flag("lensClean")) a.say("Wick","…and straight into a wall of soot. Right. The lens. Clean the lens, Wick.");
+                 else a.say("Wick","Now — turn the gear, and throw this light across the bay."); }
+        }
+        else defaultUse(item, this);
+      }
+    },
+    { id:"gear", tag:"Turning gear", x:578, y:352, w:86, h:86, stand:[600,420],
+      onClick(a){
+        if(!a.flag("crankFitted")){ sfx.bad(); narrate("Wick grips the bare socket and heaves. A socket with no crank is a riddle with no handle. The crank lives somewhere below."); }
+        else if(!a.flag("gearOiled")){ sfx.bad(); narrate("Wick hangs off the crank with his whole weight. The gear answers with a sound like a coffin lid. Rusted solid — it wants oil before it will turn for anyone."); }
+        else if(!a.flag("lampLit")){ sfx.good(); narrate("Wick turns the crank and the great lens creeps around, smooth as you like — a dark eye sweeping a dark sea. All dressed up and nothing to shine."); }
+        else if(!a.flag("lensClean")){ sfx.bad(); narrate("The lens turns, and the beam that should knife through the fog comes out a grey smudge. The ship can't steer by a smudge. The lens needs cleaning."); }
+        else { a.end("light"); }
+      },
+      useWith(item, a){
+        if(item==="crank"){
+          if(a.flag("crankFitted")){ narrate("The crank is already home."); }
+          else { a.set("crankFitted", true); a.take("crank"); sfx.good(); narrate("The crank slides into the socket with a deep, satisfying CLUNK. Eighty years old and it still fits like a promise."); }
+        }
+        else if(item==="oil"){
+          if(a.flag("gearOiled")){ narrate("The gear is already slick and shining."); }
+          else { a.set("gearOiled", true); sfx.pour(); narrate("Oil along the teeth, oil in the axle, oil everywhere rust was thinking of living. The gear sighs like an old dog settling down."); }
+        }
+        else defaultUse(item, this);
+      }
+    },
+    { id:"gull", tag:"Captain Biscuit", x:262, y:276, w:66, h:86, stand:[330,400],
+      onClick(a){
+        const lines = [
+          ["Captain Biscuit","Keeper. The Meridian is making straight for the reef, the fog is soup, and your lamp is a cave. I mention it in a spirit of friendship."],
+          ["Captain Biscuit","I have eaten forty-one of the keeper's biscuits. That is how one becomes a captain."],
+          ["Captain Biscuit","Oil, spark, clean glass, and a turn of the gear. Even a gull knows the order of things."],
+          ["Captain Biscuit","If the light fails, try being LOUD. There's a fog bell on the shore. Ships have ears, keeper."],
+          ["Captain Biscuit","Still here, keeper? So is the ship. One of you has to move first, and she has the momentum."]
+        ];
+        const i = Math.min(a.flag("gullTalks"), lines.length-1);
+        a.set("gullTalks", a.flag("gullTalks")+1);
+        a.say(lines[i][0], lines[i][1]);
+      },
+      useWith(item, a){
+        if(item==="fish"){ sfx.bad(); a.say("Captain Biscuit","A fish? Keeper, I am a captain. Captains eat biscuits. Take it to that orange anchor in the quarters — she has no standards at all."); }
+        else defaultUse(item, this);
+      }
+    },
+    { id:"scope", tag:"Telescope", x:736, y:272, w:82, h:104, stand:[740,410],
+      onClick(a){
+        if(!a.flag("lookedThroughScope")){
+          a.set("lookedThroughScope", true);
+          narrate("Through the telescope: fog, fog, fog — and then, for one held breath, a gap. The Meridian. Sails set, lanterns lit, coming on fast and far too close to the black teeth of the reef.");
+          a.say("Wick","Twenty minutes. Maybe less. Move, Wick.");
+        } else {
+          narrate("Still coming. Closer now. Wick's candle-flame flickers the way other people's hearts pound.");
+        }
+      }
+    },
+    { id:"stairs-down", nav:true, tag:"Stairs down", x:44, y:420, w:150, h:60, stand:[120,430],
+      onClick(a){ a.go("quarters"); narrate("Down the iron stairs, past forty years of keepers' boot-marks."); }
+    }
+  ]
+};
+
+/* =====================================================================
+   SCENE 2 — THE KEEPER'S QUARTERS
+   ===================================================================== */
+const QUARTERS_SVG = `
+<svg viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wallQ" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2e2a3a"/><stop offset="1" stop-color="#17141f"/>
+    </linearGradient>
+    <radialGradient id="stoveQ" cx="0.5" cy="0.6" r="0.6">
+      <stop offset="0" stop-color="#ff9a3d"/><stop offset="1" stop-color="#571f08"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#wallQ)"/>
+  <rect x="0" y="440" width="960" height="100" fill="#191008"/>
+  <path d="M0 440 H960" stroke="#000" stroke-width="3"/>
+  <path d="M140 540 L260 440 M420 540 L500 440 M700 540 L640 440" stroke="#000" stroke-width="2" opacity="0.4"/>
+  <!-- round window with rain -->
+  <circle cx="480" cy="150" r="86" fill="#1d2c47" stroke="#0c1220" stroke-width="10"/>
+  <circle cx="480" cy="150" r="86" fill="none" stroke="#c9a227" stroke-width="2.5"/>
+  <path d="M430 96 L424 150 M486 78 L478 140 M528 108 L520 158 M448 190 L442 226 M508 196 L502 228" stroke="#9fc4d8" stroke-width="2.4" opacity="0.6"/>
+  <!-- portrait of the old keeper -->
+  <g>
+    <rect x="96" y="92" width="86" height="110" fill="#3a2c14" stroke="#c9a227" stroke-width="4"/>
+    <circle cx="139" cy="128" r="17" fill="#d9b380"/>
+    <path d="M122 148 Q139 138 156 148 L160 190 H118 Z" fill="#24304d"/>
+    <path d="M124 134 Q139 172 154 134 Q152 156 139 166 Q126 156 124 134 Z" fill="#ddd8c8"/>
+    <path d="M124 108 Q139 96 154 108 L156 118 Q139 110 122 118 Z" fill="#e8e3d3"/>
+  </g>
+  <!-- bed -->
+  <g>
+    <rect x="54" y="288" width="18" height="98" rx="6" fill="#3a2410"/>
+    <rect x="72" y="318" width="238" height="40" rx="8" fill="#31435f"/>
+    <rect x="80" y="308" width="58" height="26" rx="8" fill="#e8e3d3" stroke="#c9c2ab" stroke-width="1.5"/>
+    <path d="M150 322 Q230 313 306 324 L306 352 L150 352 Z" fill="#3d517a" opacity="0.75"/>
+    <rect x="72" y="352" width="238" height="30" rx="6" fill="#24304d"/>
+    <rect x="82" y="382" width="12" height="22" fill="#241505"/>
+    <rect x="282" y="382" width="12" height="22" fill="#241505"/>
+  </g>
+  <!-- tide clock -->
+  <g>
+    <circle cx="742" cy="140" r="31" fill="#1d2942" stroke="#c9a227" stroke-width="3"/>
+    <path d="M742 114 V121 M716 140 H723 M742 166 V159 M768 140 H761" stroke="#8d94a8" stroke-width="2.4"/>
+    <path d="M742 140 L742 119 M742 140 L757 149" stroke="#e8e3d3" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="742" cy="140" r="3.5" fill="#c9a227"/>
+  </g>
+  <!-- desk -->
+  <g>
+    <rect x="600" y="330" width="300" height="18" fill="#4a3016"/>
+    <rect x="616" y="348" width="24" height="92" fill="#3a2410"/>
+    <rect x="856" y="348" width="24" height="92" fill="#3a2410"/>
+    <rect x="668" y="348" width="160" height="52" fill="#54381a" stroke="#2e1c08" stroke-width="2"/>
+    <circle cx="748" cy="374" r="6" fill="#c9a227"/>
+    <g data-show="drawerOpen">
+      <rect x="668" y="394" width="160" height="16" fill="#6b4a22"/>
+      <rect x="700" y="382" width="52" height="14" rx="2" fill="#a33b2e" stroke="#6e2318" stroke-width="1.5"/>
+    </g>
+    <rect x="640" y="292" width="70" height="38" fill="#202c49" stroke="#0e1626" stroke-width="2"/>
+    <path d="M648 292 L675 312 L702 292" stroke="#0e1626" fill="none" stroke-width="2"/>
+  </g>
+  <!-- stove -->
+  <g>
+    <rect x="392" y="330" width="120" height="110" rx="10" fill="#22242c" stroke="#0c0d12" stroke-width="3"/>
+    <circle cx="452" cy="392" r="26" fill="url(#stoveQ)">
+      <animate attributeName="opacity" values="0.82;1;0.88;1" dur="2.6s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="452" cy="392" r="26" fill="none" stroke="#0c0d12" stroke-width="4"/>
+    <rect x="440" y="282" width="24" height="50" fill="#22242c"/>
+    <ellipse cx="452" cy="330" rx="60" ry="8" fill="#000" opacity="0.35"/>
+  </g>
+  <!-- rug -->
+  <ellipse cx="470" cy="472" rx="180" ry="20" fill="#5e2318" opacity="0.8"/>
+  <ellipse cx="470" cy="472" rx="140" ry="14" fill="#7a3226" opacity="0.8"/>
+  <!-- Marmalade, ON the key -->
+  <g data-hide="catFed">
+    <ellipse cx="486" cy="430" rx="52" ry="24" fill="#d97c2e"/>
+    <circle cx="438" cy="418" r="19" fill="#e08a3a"/>
+    <path d="M426 404 L422 388 L436 398 M448 402 L452 386 L458 400" fill="#e08a3a"/>
+    <circle cx="432" cy="416" r="2.4" fill="#14210c"/><circle cx="446" cy="416" r="2.4" fill="#14210c"/>
+    <path d="M530 424 Q566 414 560 392" stroke="#d97c2e" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <path d="M452 428 H520" stroke="#b35f1d" stroke-width="3"/>
+  </g>
+  <!-- the key, once the cat moves -->
+  <g data-show="catFed">
+    <g data-hide="keyTaken">
+      <circle cx="486" cy="438" r="8" fill="none" stroke="#d9ab3c" stroke-width="4"/>
+      <path d="M493 438 H522 M514 438 V446 M522 438 V444" stroke="#d9ab3c" stroke-width="4"/>
+    </g>
+  </g>
+  <!-- Marmalade, fed and relocated to the warm rug -->
+  <g data-show="catFed" transform="translate(248,4)">
+    <ellipse cx="330" cy="436" rx="46" ry="20" fill="#d97c2e"/>
+    <circle cx="292" cy="426" r="16" fill="#e08a3a"/>
+    <path d="M282 414 L278 400 L290 408 M300 412 L304 398 L310 410" fill="#e08a3a"/>
+    <path d="M288 426 H306" stroke="#14210c" stroke-width="2.4"/>
+    <path d="M368 430 Q396 424 392 406" stroke="#d97c2e" stroke-width="8" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>`;
+
+SCENES.quarters = {
+  svg: QUARTERS_SVG,
+  hotspots: [
+    { id:"cat", tag:"Marmalade the cat", x:424, y:384, w:212, h:78, stand:[486,470],
+      onClick(a){
+        if(a.flag("catFed")){ sfx.purr(); narrate("Marmalade, full of fish and forgiveness, is asleep by the stove. The purring could power a small ferry."); }
+        else narrate("Marmalade is sitting on something. Marmalade is always sitting on something, and it is always the thing you need. Under one orange haunch: a glint of brass.");
+      },
+      useWith(item, a){
+        if(item==="fish"){
+          a.set("catFed", true); a.take("fish"); sfx.purr();
+          narrate("The fish vanishes like it owed Marmalade money. She stands, stretches, and relocates to the stove with the dignity of a queen changing thrones.");
+          a.say("Wick","And under the cat: the desk key. Of course it was the desk key.");
+        }
+        else defaultUse(item, this);
+      }
+    },
+    { id:"key", tag:"Brass key", x:462, y:424, w:70, h:26, stand:[486,470],
+      when:(S)=> S.flags.catFed && !S.flags.keyTaken,
+      onClick(a){ a.set("keyTaken", true); a.give("key"); narrate("Wick takes the brass key. Still warm. He tries not to think about that."); }
+    },
+    { id:"drawer", tag:"Desk drawer", x:660, y:342, w:176, h:66, stand:[748,450],
+      onClick(a){
+        if(a.flag("matchesTaken")) narrate("The drawer holds forty years of string, three buttons, and a tide table for 1962. Wick has taken the useful thing.");
+        else if(a.flag("drawerOpen")) narrate("Inside the drawer, among the string and the buttons: a box of matches, dry as toast.");
+        else { sfx.bad(); narrate("Locked. The drawer of a keeper who trusted nobody, not even himself. Especially not himself."); }
+      },
+      useWith(item, a){
+        if(item==="key"){
+          if(a.flag("drawerOpen")){ narrate("Already open. The key turns in an open drawer with a sad little click of redundancy."); }
+          else { a.set("drawerOpen", true); sfx.good(); narrate("The brass key turns like it was born in this lock. The drawer sighs open."); }
+        }
+        else defaultUse(item, this);
+      }
+    },
+    { id:"matches", tag:"Box of matches", x:694, y:376, w:64, h:26, stand:[748,450],
+      when:(S)=> S.flags.drawerOpen && !S.flags.matchesTaken,
+      onClick(a){ a.set("matchesTaken", true); a.give("matches"); narrate("Matches! Wick pockets the box with the reverence of a man picking up a loaded blessing."); }
+    },
+    { id:"stove", tag:"Stove", x:388, y:276, w:128, h:104, stand:[452,460],
+      onClick(a){ narrate("The stove ticks with the last of the evening's fire. Warm enough for a cat, no use at all for a lamp a hundred feet of fog away."); },
+      useWith(item, a){
+        if(item==="matches"){ sfx.bad(); narrate("Wick could light the stove. The stove is not visible from the sea. The sea is the problem."); }
+        else defaultUse(item, this);
+      }
+    },
+    { id:"portrait", tag:"The old keeper", x:92, y:88, w:94, h:118, stand:[180,440],
+      onClick(a){
+        narrate("Keeper Abijah Wren, 41 years on this rock. His portrait's eyes follow Wick, but kindly, the way a recipe follows a cook.");
+        a.say("Wick","Oil first. Fire second. Panic never. I'm trying, Abijah.");
+      }
+    },
+    { id:"bed", tag:"Keeper's bed", x:56, y:300, w:258, h:90, stand:[200,440],
+      onClick(a){ narrate("Wick's bed, cold since noon. Keepers sleep in the day and argue with the weather at night. Not tonight, bed. Not tonight."); }
+    },
+    { id:"stairs-up", nav:true, tag:"Stairs up", x:820, y:60, w:110, h:56, stand:[860,440],
+      onClick(a){ a.go("lamp"); narrate("Up the iron stairs to the lamp room, Wick's boots ringing like small bells."); }
+    },
+    { id:"stairs-down2", nav:true, tag:"Down to the storeroom", x:30, y:60, w:150, h:56, stand:[110,440],
+      onClick(a){ a.go("store"); narrate("Down to the storeroom, where everything useful is kept and nothing is labelled."); }
+    }
+  ]
+};
+
+/* =====================================================================
+   SCENE 3 — THE STOREROOM
+   ===================================================================== */
+const STORE_SVG = `
+<svg viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wallS" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26303f"/><stop offset="1" stop-color="#10151d"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#wallS)"/>
+  <rect x="0" y="446" width="960" height="94" fill="#14100a"/>
+  <path d="M0 446 H960" stroke="#000" stroke-width="3"/>
+  <!-- shelves -->
+  <rect x="70" y="150" width="380" height="14" fill="#4a3016"/>
+  <rect x="70" y="262" width="380" height="14" fill="#4a3016"/>
+  <g>
+    <rect x="96" y="106" width="34" height="44" fill="#6b4a22"/><rect x="140" y="98" width="26" height="52" fill="#31435f"/>
+    <rect x="176" y="112" width="40" height="38" fill="#5e2318"/><rect x="330" y="100" width="30" height="50" fill="#3f5a36"/>
+    <rect x="368" y="110" width="44" height="40" fill="#6b4a22"/>
+  </g>
+  <g>
+    <rect x="100" y="222" width="46" height="40" fill="#31435f"/><rect x="156" y="230" width="34" height="32" fill="#6b4a22"/>
+    <rect x="330" y="218" width="52" height="44" fill="#5e2318"/>
+  </g>
+  <!-- oil can on the lower shelf -->
+  <g data-hide="oilTaken">
+    <path d="M236 262 L240 233 Q241 224 250 224 L261 224 Q270 224 271 233 L274 262 Z" fill="#5b7290" stroke="#33465e" stroke-width="2"/>
+    <path d="M252 224 L284 199" stroke="#33465e" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="285" cy="198" r="3.2" fill="#d9ab3c"/>
+    <path d="M241 235 Q227 241 241 252" fill="none" stroke="#33465e" stroke-width="3"/>
+    <path d="M246 231 H265" stroke="#d9ab3c" stroke-width="2" opacity="0.75"/>
+    <path d="M247 238 V256" stroke="#7e97ad" stroke-width="2.4" opacity="0.7"/>
+  </g>
+  <!-- cloth on a hook -->
+  <g data-hide="clothTaken">
+    <path d="M540 120 h90 M585 120 v10" stroke="#0c0f16" stroke-width="4"/>
+    <path d="M562 130 Q585 122 596 134 Q610 126 622 134 L618 196 Q596 186 584 196 Q568 186 560 192 Z" fill="#cfe0ea" stroke="#7d97a8" stroke-width="2"/>
+  </g>
+  <!-- workbench with the crank -->
+  <g>
+    <rect x="520" y="330" width="380" height="16" fill="#4a3016"/>
+    <rect x="540" y="346" width="22" height="100" fill="#3a2410"/>
+    <rect x="858" y="346" width="22" height="100" fill="#3a2410"/>
+    <rect x="560" y="292" width="90" height="38" fill="#37415e" stroke="#1c2438" stroke-width="2"/>
+    <path d="M574 292 V330 M596 292 V330 M618 292 V330" stroke="#1c2438" stroke-width="3"/>
+    <g data-hide="crankTaken">
+      <path d="M716 322 V288 H762" fill="none" stroke="#8a8f9c" stroke-width="6"/>
+      <rect x="758" y="280" width="16" height="11" rx="5" fill="#a33b2e"/>
+      <circle cx="716" cy="326" r="5" fill="#8a8f9c"/>
+    </g>
+    <circle cx="830" cy="316" r="14" fill="none" stroke="#8a8f9c" stroke-width="4"/>
+  </g>
+  <!-- barrels -->
+  <g>
+    <path d="M96 446 L104 356 H176 L184 446 Z" fill="#5a3d1c" stroke="#33200c" stroke-width="2"/>
+    <path d="M100 386 H180 M102 418 H182" stroke="#33200c" stroke-width="4"/>
+    <path d="M200 446 L206 372 H262 L268 446 Z" fill="#4c3317" stroke="#2c1c08" stroke-width="2"/>
+    <path d="M203 402 H265" stroke="#2c1c08" stroke-width="4"/>
+  </g>
+  <!-- hanging lamp, unlit spare -->
+  <path d="M480 0 V60" stroke="#000" stroke-width="3"/>
+  <path d="M462 60 H498 L492 96 H468 Z" fill="#3a4a6b" stroke="#171e33" stroke-width="2"/>
+  <rect x="460" y="57" width="40" height="5" fill="#c9a227" opacity="0.7"/>
+  <!-- door to the shore -->
+  <g>
+    <rect x="806" y="120" width="104" height="200" fill="#24304d" stroke="#0e1626" stroke-width="4"/>
+    <circle cx="826" cy="224" r="5" fill="#c9a227"/>
+    <rect x="822" y="140" width="72" height="60" fill="#31435f" stroke="#0e1626" stroke-width="3"/>
+  </g>
+</svg>`;
+
+SCENES.store = {
+  svg: STORE_SVG,
+  hotspots: [
+    { id:"oil", tag:"Oil can", x:230, y:196, w:66, h:70, stand:[270,430],
+      when:(S)=> !S.flags.oilTaken,
+      onClick(a){ a.set("oilTaken", true); a.give("oil"); narrate("The oil can — full, heavy, smelling faintly of almonds and duty. Wick takes it with both claws."); }
+    },
+    { id:"shelf", tag:"Shelves", x:70, y:92, w:380, h:184, stand:[260,430],
+      onClick(a){
+        if(a.flag("oilTaken")) narrate("Jars of everything and labels for nothing. Wick has what he came for; the rest is archaeology.");
+        else narrate("Tins, jars, bottles, and a jar of tins. And there — the oil can, winking its brass wink.");
+      }
+    },
+    { id:"cloth", tag:"Lens cloth", x:556, y:124, w:72, h:78, stand:[590,430],
+      when:(S)=> !S.flags.clothTaken,
+      onClick(a){ a.set("clothTaken", true); a.give("cloth"); narrate("The lens cloth, off its hook. 'FOR THE LENS ONLY,' says the stitching. Wick salutes it."); }
+    },
+    { id:"crank", tag:"Crank handle", x:706, y:276, w:78, h:56, stand:[730,450],
+      when:(S)=> !S.flags.crankTaken,
+      onClick(a){ a.set("crankTaken", true); a.give("crank"); narrate("The crank handle, right where Abijah left it in 1987. Some things a lighthouse keeps better than its keepers do."); }
+    },
+    { id:"bench", tag:"Workbench", x:520, y:330, w:380, h:26, stand:[700,450],
+      onClick(a){ narrate("The workbench of four keepers: scarred, inked with tide tables, and home to exactly one vice, which is also true of the keepers."); }
+    },
+    { id:"barrels", tag:"Barrels", x:88, y:350, w:190, h:100, stand:[190,460],
+      onClick(a){ narrate("Barrel one: lamp oil, empty. Barrel two: lamp oil, empty. Barrel three: pickled onions, 1974, now legally a weapon."); }
+    },
+    { id:"door-shore", nav:true, tag:"Door to the shore", x:800, y:114, w:116, h:212, stand:[840,430],
+      onClick(a){ a.go("shore"); narrate("Out into the wind, which has opinions and is sharing all of them."); }
+    },
+    { id:"up-quarters", nav:true, tag:"Up to the quarters", x:30, y:60, w:150, h:56, stand:[110,430],
+      onClick(a){ a.go("quarters"); narrate("Up the stairs, oil-slick boots and all."); }
+    }
+  ]
+};
+
+/* =====================================================================
+   SCENE 4 — THE SHORE
+   ===================================================================== */
+const SHORE_SVG = `
+<svg viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="skyH" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d1526"/><stop offset="1" stop-color="#27354e"/>
+    </linearGradient>
+    <linearGradient id="seaH" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a2a44"/><stop offset="1" stop-color="#0a1220"/>
+    </linearGradient>
+    <radialGradient id="fogH" cx="0.5" cy="0.45" r="0.65">
+      <stop offset="0" stop-color="#aebdd2" stop-opacity="0.34"/><stop offset="1" stop-color="#aebdd2" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moonH" cx="0.42" cy="0.4" r="0.78">
+      <stop offset="0" stop-color="#f5f3e7"/><stop offset="0.72" stop-color="#dbd9c9"/><stop offset="1" stop-color="#b3b1a1"/>
+    </radialGradient>
+    <filter id="softH" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+  <rect width="960" height="300" fill="url(#skyH)"/>
+  <circle cx="830" cy="66" r="38" fill="#e8e6da" opacity="0.10"/>
+  <circle cx="830" cy="66" r="24" fill="url(#moonH)" opacity="0.92"/>
+  <circle cx="822" cy="58" r="3.8" fill="#c4c2b2" opacity="0.5"/><circle cx="840" cy="74" r="2.8" fill="#c4c2b2" opacity="0.45"/>
+  <rect y="300" width="960" height="240" fill="url(#seaH)"/>
+  <!-- lighthouse behind, dark -->
+  <g>
+    <path d="M66 300 L96 120 H150 L180 300 Z" fill="#232f47" stroke="#05080f" stroke-width="3"/>
+    <rect x="92" y="86" width="62" height="36" fill="#131c30" stroke="#05080f" stroke-width="3"/>
+    <path d="M86 86 L123 62 L160 86 Z" fill="#05080f"/>
+    <g data-show="lampLit"><rect x="100" y="92" width="46" height="24" fill="#f7c948"/></g>
+  </g>
+  <!-- reef teeth -->
+  <path d="M560 318 L586 282 L606 318 L636 276 L660 318 L692 290 L712 318 Z" fill="#05080f"/>
+  <path d="M564 320 Q578 313 592 320 M612 320 Q630 311 648 320 M664 320 Q682 313 698 320" stroke="#cfe0ea" stroke-width="2.4" fill="none" opacity="0.45"/>
+  <!-- the Meridian, in the fog -->
+  <g>
+    <path d="M392 296 L486 296 L466 316 L414 316 Z" fill="#060a14"/>
+    <rect x="432" y="248" width="6" height="48" fill="#060a14"/>
+    <rect x="458" y="258" width="5" height="38" fill="#060a14"/>
+    <path d="M438 248 L478 288 L438 288 Z" fill="#232f4a"/>
+    <path d="M463 258 L492 288 L463 288 Z" fill="#1a2438"/>
+    <circle cx="420" cy="284" r="3" fill="#ffd66e"/><circle cx="470" cy="284" r="3" fill="#ffd66e"/>
+  </g>
+  <g filter="url(#softH)">
+    <ellipse cx="430" cy="238" rx="330" ry="102" fill="#aebdd2" opacity="0.17"/>
+    <ellipse cx="620" cy="205" rx="285" ry="84" fill="#aebdd2" opacity="0.14"/>
+    <ellipse cx="500" cy="282" rx="370" ry="66" fill="#93a7c2" opacity="0.12"/>
+  </g>
+  <!-- shore foreground -->
+  <path d="M0 420 Q240 392 480 414 Q760 438 960 408 L960 540 L0 540 Z" fill="#0c0a08"/>
+  <path d="M0 420 Q240 392 480 414 Q760 438 960 408" stroke="#000" stroke-width="3" fill="none"/>
+  <!-- jetty -->
+  <path d="M600 430 L900 400 L900 424 L600 458 Z" fill="#241a10"/>
+  <path d="M626 426 L884 398 M618 442 L892 412" stroke="#000" stroke-width="2" opacity="0.4"/>
+  <path d="M640 452 V488 M740 442 V480 M840 432 V468" stroke="#33260f" stroke-width="9"/>
+  <!-- fog bell on its post -->
+  <g>
+    <rect x="239" y="240" width="12" height="194" fill="#241a10"/>
+    <path d="M204 240 H288" stroke="#17100a" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="245" cy="251" r="5" fill="#5e4a10"/>
+    <path d="M245 251 C232 261 230 272 228 291 L221 300 Q245 311 269 300 L262 291 C260 272 258 261 245 251 Z" fill="#a07d22" stroke="#5e4a10" stroke-width="2"/>
+    <path d="M226 295 Q245 303 264 295" stroke="#d9ab3c" stroke-width="2.4" fill="none"/>
+    <circle cx="245" cy="308" r="5" fill="#5e4a10"/>
+    <path d="M267 258 Q293 292 284 328" stroke="#9aa0ad" stroke-width="3.4" fill="none"/>
+  </g>
+  <!-- fish bucket -->
+  <g data-hide="fishTaken">
+    <path d="M700 445 L693 423 L710 436 L717 445 Z" fill="#b07a3f" stroke="#7d5225" stroke-width="1.6"/>
+    <path d="M721 445 L720 427 L733 438 L737 445 Z" fill="#c98d4b" stroke="#7d5225" stroke-width="1.6"/>
+    <path d="M688 442 L742 442 L736 486 H694 Z" fill="#37415e" stroke="#1c2438" stroke-width="2"/>
+    <path d="M688 442 H742" stroke="#1c2438" stroke-width="3"/>
+    <path d="M692 458 H738" stroke="#1c2438" stroke-width="2" opacity="0.6"/>
+  </g>
+  <!-- rowboat -->
+  <g>
+    <path d="M96 452 L268 452 L238 486 H128 Z" fill="#3a2410" stroke="#241505" stroke-width="2"/>
+    <path d="M110 452 H254" stroke="#241505" stroke-width="4"/>
+    <path d="M180 452 L226 420" stroke="#6b4a22" stroke-width="5"/>
+  </g>
+</svg>`;
+
+SCENES.shore = {
+  svg: SHORE_SVG,
+  hotspots: [
+    { id:"bucket", tag:"Fish bucket", x:682, y:430, w:68, h:62, stand:[716,480],
+      when:(S)=> !S.flags.fishTaken,
+      onClick(a){ a.set("fishTaken", true); a.give("fish"); narrate("The night's catch, drying by the jetty. Wick takes the biggest — for official lighthouse business, which is to say, for a cat."); }
+    },
+    { id:"bell", tag:"Fog bell", x:196, y:230, w:104, h:110, stand:[245,450],
+      onClick(a){
+        const n = a.flag("bellRung") + 1;
+        a.set("bellRung", n); sfx.bell();
+        if(n === 1) narrate("Wick hauls the rope. The bell speaks once, low and enormous, and the fog seems to listen. Ships have ears. One ring is a rumour, though — bells need saying three times.");
+        else if(n === 2) narrate("Two rings now, rolling out over the water. Somewhere in the fog, a ship's bell answers — faint, uncertain. Once more, Wick. Make it a sentence, not a word.");
+        else a.end("bell");
+      }
+    },
+    { id:"ship", tag:"The Meridian", x:386, y:240, w:118, h:82, stand:[470,470],
+      onClick(a){ narrate("The Meridian, close enough now that Wick can see her lanterns swing. She has not seen the reef. She has not seen anything. That is rather the point of lighthouses."); }
+    },
+    { id:"reef", tag:"The reef", x:556, y:272, w:160, h:50, stand:[620,470],
+      onClick(a){ narrate("The Teeth. Forty years of charts mark them with a little cross and a large warning. The sea keeps them polished."); }
+    },
+    { id:"boat", tag:"Rowboat", x:92, y:414, w:182, h:76, stand:[190,490],
+      onClick(a){ narrate("Wick's rowboat. He could row out and shout, but the wind would keep the change. The light — or the bell — must do the talking."); }
+    },
+    { id:"door-store", nav:true, tag:"Back to the storeroom", x:56, y:100, w:130, h:210, stand:[140,450],
+      onClick(a){ a.go("store"); narrate("Back inside, out of the wind's editorialising."); }
+    }
+  ]
+};
+
+/* =====================================================================
+   ENDINGS
+   ===================================================================== */
+const beamEl = document.getElementById("beamfx");
+beamEl.innerHTML = `
+<svg viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%">
+  <defs>
+    <linearGradient id="beamG" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffe9a8" stop-opacity="0.85"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g>
+    <animateTransform attributeName="transform" type="rotate" from="-14 480 200" to="14 480 200" dur="5s" repeatCount="indefinite" additive="replace" values="-14 480 200; 14 480 200; -14 480 200" keyTimes="0;0.5;1"/>
+    <path d="M480 200 L960 120 L960 300 Z" fill="url(#beamG)"/>
+  </g>
+</svg>`;
+
+function fmtTime(ms){
+  const s = Math.round(ms/1000);
+  return Math.floor(s/60) + " min " + (s%60) + " sec";
+}
+function endGame(kind){
+  if(S.ended) return;
+  S.ended = kind;
+  const title = document.getElementById("end-title");
+  const sub = document.getElementById("end-sub");
+  const text = document.getElementById("end-text");
+  const stats = document.getElementById("end-stats");
+  const mins = fmtTime(Date.now() - S.startedAt);
+  if(kind === "light"){
+    beamEl.classList.add("on"); sfx.good();
+    setTimeout(()=> sfx.good(), 350);
+    title.textContent = "THE LIGHT HOLDS";
+    sub.textContent = "the lamp ending";
+    text.innerHTML = "The crank turns. The great lens wakes, sweeps — and the beam knifes through the fog and " +
+      "lays a road of light across the water. On the Meridian's deck, a bell rings, a wheel spins, and the ship's " +
+      "bow swings wide of the Teeth with yards to spare and all hands cheering at a light they will never know " +
+      "was lit by three feet of brass and a candle. Captain Biscuit nods once, which for him is a standing ovation.";
+    stats.innerHTML = "The Meridian is safe. &nbsp;·&nbsp; Night's work: <b>" + mins + "</b> &nbsp;·&nbsp; " +
+      "Bell rings along the way: <b>" + S.flags.bellRung + "</b> &nbsp;·&nbsp; Clicks: <b>" + S.clicks + "</b>";
+  } else {
+    sfx.bell();
+    setTimeout(()=> sfx.bell(), 700);
+    title.textContent = "SAVED BY SOUND";
+    sub.textContent = "the bell ending — the lamp is still dark";
+    text.innerHTML = "One ring is a rumour. Two is a question. Three is a sentence, and the sentence is: TURN. " +
+      "Out in the fog the Meridian's lookout hears the fog bell where no bell should be needed, hauls the wheel, " +
+      "and the ship feels her way past the Teeth by ear, close enough to scrape the paint of the story. " +
+      "The lamp never lit. Wick will catch thunder for that. But every soul aboard is dry, and that is the whole of the law.";
+    stats.innerHTML = "The Meridian is safe. &nbsp;·&nbsp; Night's work: <b>" + mins + "</b> &nbsp;·&nbsp; " +
+      "Bell rings: <b>" + S.flags.bellRung + "</b> &nbsp;·&nbsp; Clicks: <b>" + S.clicks + "</b><br>" +
+      "Psst — there is another way to save her. The lamp is still up there, waiting.";
+  }
+  setTimeout(()=> document.getElementById("ending").classList.remove("hidden"), kind==="light" ? 1400 : 1200);
+}
+
+/* =====================================================================
+   UI WIRING + INIT
+   ===================================================================== */
+function resetGame(){
+  walkGen++; busy = false; // cancel any walk still in flight from the old night
+  S = FRESH();
+  document.getElementById("ending").classList.add("hidden");
+  beamEl.classList.remove("on");
+  queue = [];
+  whoEl.textContent = "Wick"; lineEl.textContent = "…";
+  moreEl.style.visibility = "hidden"; dlgEl.classList.remove("thinking");
+  renderInv();
+  hintEl.textContent = progressHint();
+  goTo("lamp");
+  placeWick(470, 430, true);
+}
+document.getElementById("btn-begin").addEventListener("click", ()=>{
+  ac();
+  startAmbience();
+  scheduleThunder();
+  S.startedAt = Date.now(); // the night's clock starts when the player begins, not while the intro sits open
+  document.getElementById("intro").classList.add("hidden");
+  narrate("The lamp room. The great lens looms, dark as a secret. Below the window, a captain of gulls is watching Wick fail in real time.");
+  say("Captain Biscuit","Evening, keeper. Ship's coming, light's out, fog's in. I have arranged them in order of how much they're your problem.");
+  flushDialogue();
+});
+document.getElementById("btn-again").addEventListener("click", ()=>{ resetGame();
+  narrate("A new night, the same fog. Wick winds his candle and starts again."); flushDialogue(); });
+document.getElementById("btn-restart").addEventListener("click", ()=>{ resetGame();
+  narrate("The night starts over. The fog, kindly, pretends not to notice."); flushDialogue(); });
+document.getElementById("btn-tags").addEventListener("click", ()=>{
+  document.body.classList.toggle("show-tags"); sfx.click();
+});
+document.getElementById("btn-sound").addEventListener("click", (e)=>{
+  soundOn = !soundOn;
+  e.target.textContent = "Sound: " + (soundOn ? "on" : "off");
+  if(ambGain) ambGain.gain.value = soundOn ? 0.045 : 0;
+  if(soundOn) sfx.click();
+});
+document.addEventListener("keydown", (e)=>{
+  if(e.key === "h" || e.key === "H"){ document.body.classList.toggle("show-tags"); }
+  if(e.key === "Escape"){ S.selected = null; renderInv(); }
+});
+resetGame();
+</script>
+</body>
+</html>
